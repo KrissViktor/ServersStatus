@@ -202,6 +202,7 @@ HTTP снова отвечает|HTTP service recovered
 Начало и восстановление определяются по проверкам внутри выбранного периода.|Outage start and recovery are based on checks within the selected period.
 Проверки участка|Checks in this segment
 На паузе|Paused
+Все мониторы на паузе.|All monitors are paused.
 Последняя проверка|Last check
 Сбросить даты|Reset dates
 Сайты для мониторинга пока не добавлены.|No monitored websites yet.

@@ -430,3 +430,12 @@ html{overflow-anchor:none}.cpu-breakdown>summary{color:#d7c5a7}.resource-inspect
 .personalization-grid .portal-sound-control { margin-top: 12px; }
 .monitor-response code { overflow-wrap: anywhere; }
 .monitor-response p, .monitor-response li { margin-block: 4px; }
+.monitor-paused { border: 0; padding: 0; margin-top: 16px; }
+.monitor-paused > summary {
+  display: inline-flex; gap: 8px; align-items: center; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+}
+.monitor-paused > summary::before { content: '▸'; }
+.monitor-paused[open] > summary::before { content: '▾'; }
+.monitor-paused > summary::-webkit-details-marker { display: none; }
+.monitor-paused > .monitor-grid { margin-top: 10px; }

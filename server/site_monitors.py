@@ -230,7 +230,8 @@ def register(app,db,authenticated,csrf_token):
         content='<header class="topbar"><a class="brand" href="/">Server Pulse</a></header><div class="heading monitor-heading"><h1>'+icon('globe')+' Мониторинг</h1>'
         from .dashboard import creation_dialog
         content+=creation_dialog('create-monitor','Добавить монитор','<form class="fleet-filter" action="/monitors" method="post">'+csrf+fields(None)+'<button>Добавить</button></form>')+'</div>'
-        content+='<div class="monitor-grid">'
+        active_cards, paused_cards = [], []
+        paused_open = False
         for row in rows:
             identifier=str(row['id'])
             result=json.loads(row['latest']) if row['latest'] else {'tls':'unknown' if row['url'].startswith('https:') else 'off','rkn':'unknown' if row['registry'] else 'off'}
@@ -241,24 +242,36 @@ def register(app,db,authenticated,csrf_token):
             elif row['checked'] and now-row['checked']>max(120,2*row['interval']):
                 color,state='warning','Данные устарели'
             expanded=' is-expanded' if monitor==row['id'] else ''
-            content+=f'<section class="server monitor-card{expanded}" id="monitor-{identifier}"><div class="server-head"><h2 data-no-translate>{esc(row["name"])}</h2>'
-            content+=f'<span class="badge {color}">{state}</span></div><p class="muted monitor-url" data-no-translate>{esc(row["url"])}</p>'
-            content+=render_result(result)+'<p class="muted monitor-checked"><span>Последняя проверка</span> · '+esc(stamp(row['checked']))+'</p>'
-            content+='<div class="monitor-actions"><a class="nav-link" href="/monitors?monitor='+identifier+'#monitor-history">'+icon('chart')+' История проверок</a>'
+            card=f'<section class="server monitor-card{expanded}" id="monitor-{identifier}"><div class="server-head"><h2 data-no-translate>{esc(row["name"])}</h2>'
+            card+=f'<span class="badge {color}">{state}</span></div><p class="muted monitor-url" data-no-translate>{esc(row["url"])}</p>'
+            card+=render_result(result)+'<p class="muted monitor-checked"><span>Последняя проверка</span> · '+esc(stamp(row['checked']))+'</p>'
+            card+='<div class="monitor-actions"><a class="nav-link" href="/monitors?monitor='+identifier+'#monitor-history">'+icon('chart')+' История проверок</a>'
             if row['id'] in recent_issues:
-                content+=f'<a class="nav-link text-danger" href="/monitors?monitor={identifier}&amp;period=24h#monitor-history">'+icon('incident')+' Были проблемы за сутки</a>'
-            content+='<details><summary>'+icon('settings')+' Настройки</summary><form class="fleet-filter" action="/monitors" method="post">'+csrf+'<input type="hidden" name="id" value="'+identifier+'">'+fields(row)+'<button>Сохранить</button><button name="action" value="toggle" formnovalidate>'+('Пауза' if row['enabled'] else 'Возобновить')+'</button></form></details></div>'
+                card+=f'<a class="nav-link text-danger" href="/monitors?monitor={identifier}&amp;period=24h#monitor-history">'+icon('incident')+' Были проблемы за сутки</a>'
+            card+='<details><summary>'+icon('settings')+' Настройки</summary><form class="fleet-filter" action="/monitors" method="post">'+csrf+'<input type="hidden" name="id" value="'+identifier+'">'+fields(row)+'<button>Сохранить</button><button name="action" value="toggle" formnovalidate>'+('Пауза' if row['enabled'] else 'Возобновить')+'</button></form></details></div>'
             if monitor==row['id']:
                 choices=''.join(f'<option value="{key}"{" selected" if key==period else ""}>{label}</option>' for key,label in periods.items())
                 controls=f'<form class="monitor-filters" action="/monitors#monitor-history"><input type="hidden" name="monitor" value="{identifier}"><label>Период<select name="period">{choices}</select></label>'
                 controls+=date_controls(date_from,date_to)+'<button>Показать</button></form>'
                 if date_from:
                     controls+=f'<a class="nav-link" href="/monitors?monitor={identifier}#monitor-history">Сбросить даты</a>'
-                content+=history_panel(row,history,slot,end,filters,controls,render_result)
-            content+='</section>'
+                card+=history_panel(row,history,slot,end,filters,controls,render_result)
+            card+='</section>'
+            if row['enabled']:
+                active_cards.append(card)
+            else:
+                paused_cards.append(card)
+                paused_open = paused_open or monitor==row['id']
+        content+='<div class="monitor-grid">'+''.join(active_cards)+'</div>'
+        if paused_cards:
+            if not active_cards:
+                content+='<p class="empty">Все мониторы на паузе.</p>'
+            opened=' open' if paused_open else ''
+            content+=f'<details class="monitor-paused"{opened}><summary><span>На паузе</span> <b>{len(paused_cards)}</b></summary>'
+            content+='<div class="monitor-grid">'+''.join(paused_cards)+'</div></details>'
         if not rows:
             content+='<p class="empty">Сайты для мониторинга пока не добавлены.</p>'
-        return HTMLResponse(page(content+'</div>'),headers={'Cache-Control':'no-store'})
+        return HTMLResponse(page(content),headers={'Cache-Control':'no-store'})
 
     @app.post('/monitors')
     async def save(request:Request):
