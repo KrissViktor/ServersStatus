@@ -365,6 +365,17 @@ Telegram-бот|Telegram bot
 Работает|Running
 Имя и цепочка подтверждены|Hostname and certificate chain verified
 Неожиданный HTTP-код|Unexpected HTTP status
+Адрес перенаправления|Redirect destination
+Подробности HTTP-ответа|HTTP response details
+Цепочка перенаправлений|Redirect chain
+Протокол|Protocol
+IP сервера|Server IP
+Причина HTTP|HTTP reason phrase
+Версия TLS|TLS version
+Шифр TLS|TLS cipher
+Адрес перенаправления не прошёл проверку.|The redirect destination did not pass validation.
+Обнаружен цикл перенаправлений.|A redirect loop was detected.
+Достигнут предел переходов.|Redirect limit reached.
 Предупреждать о TLS за, дней|Warn before TLS expiry, days
 Последняя проверка:|Last check:
 Результат проверки устарел.|The check result is stale.

@@ -153,12 +153,38 @@ def fields(row):
     )
 
 
+def response_details(result):
+    headers=result.get('headers',{})
+    chain=result.get('redirect_chain',[])
+    fields=[('Протокол',result.get('version')),('IP сервера',result.get('peer')),
+            ('Причина HTTP',result.get('reason')),('Версия TLS',result.get('tls_version')),
+            ('Шифр TLS',result.get('cipher')), *headers.items()]
+    facts=''.join(f'<p><span>{esc(label)}</span> <code>{esc(value)}</code></p>'
+                  for label,value in fields if value)
+    if not (facts or chain or result.get('redirect_stop')):
+        return ''
+    content='<details class="monitor-response"><summary>Подробности HTTP-ответа</summary>'+facts
+    if chain:
+        content+='<h4>Цепочка перенаправлений</h4><ol>'
+        for hop in chain:
+            code=hop['code'] if hop['code'] is not None else '—'
+            values=[f'HTTP {code}',hop['url'],f'{hop["ms"]} ms']
+            values.extend(hop[key] for key in ('peer','redirect_location','error') if hop.get(key))
+            content+='<li><code>'+esc(' · '.join(values))+'</code></li>'
+        content+='</ol>'
+    if result.get('redirect_stop'):
+        content+='<p class="muted">'+esc(result['redirect_stop'])+'</p>'
+    return content+'</details>'
+
+
 def render_result(result):
     http=badge(result.get('http','unknown'))
     if result.get('code') is not None:
         http+=' · HTTP '+str(result['code'])
     if result.get('ms') is not None:
         http+=' · '+str(result['ms'])+' мс'
+    if result.get('redirect_location'):
+        http+=' · <span>Адрес перенаправления</span> <code>'+esc(result['redirect_location'])+'</code>'
     tls_state=result.get('tls','unknown')
     tls='<span class="badge normal">Имя и цепочка подтверждены</span>' if tls_state=='ok' else badge(tls_state)
     if result.get('expires'):
@@ -169,7 +195,7 @@ def render_result(result):
     if result.get('registry_at'):
         rkn+=' · снимок '+esc(stamp(result['registry_at']))
     return '<div class="monitor-probes"><p>'+icon('connection')+' HTTP '+http+'</p><p>'+icon('shield')+' TLS '+tls+'</p><p>'+icon('globe')+' <span>РКН</span> '+rkn+'</p></div>'+(
-        '<p class="muted">'+esc(result['error'])+'</p>' if result.get('error') else '')
+        '<p class="muted">'+esc(result['error'])+'</p>' if result.get('error') else '')+response_details(result)
 
 
 def register(app,db,authenticated,csrf_token):

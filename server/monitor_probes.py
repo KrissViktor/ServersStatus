@@ -10,7 +10,12 @@ import re
 import socket
 import ssl
 import time
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
+
+REDIRECT_CODES = (301,302,303,307,308)
+RESPONSE_HEADERS = ('Content-Type','Content-Length','Content-Encoding','Transfer-Encoding',
+                    'Server','Date','Cache-Control','Expires','Last-Modified','ETag',
+                    'Vary','Strict-Transport-Security','X-Content-Type-Options','X-Frame-Options')
 
 
 def hostname(value):
@@ -49,12 +54,41 @@ def public_address(host, port):
 
 
 def check_http(url, expected, warn_days, now):
+    result, redirect = probe_http(url, expected, warn_days, now)
+    if not redirect:
+        return result
+    seen = {url}
+    chain = []
+    current = url
+    for _ in range(4):
+        try:
+            current = target(urljoin(current, redirect))
+        except ValueError:
+            result['redirect_stop'] = 'Адрес перенаправления не прошёл проверку.'
+            break
+        if current in seen:
+            result['redirect_stop'] = 'Обнаружен цикл перенаправлений.'
+            break
+        seen.add(current)
+        hop, redirect = probe_http(current, expected, warn_days, now)
+        chain.append({key:hop[key] for key in ('code','ms','version','peer','tls','error','redirect_location') if key in hop}
+                     | {'url':current})
+        if not redirect:
+            break
+    else:
+        result['redirect_stop'] = 'Достигнут предел переходов.'
+    result['redirect_chain'] = chain
+    return result
+
+
+def probe_http(url, expected, warn_days, now):
     parsed = urlsplit(url)
     tls = parsed.scheme=='https'
     port = parsed.port or (443 if tls else 80)
     conn = None
     result = {'http':'error','code':None,'ms':None,'tls':'unknown' if tls else 'off'}
     started = time.monotonic()
+    redirect = None
     try:
         addresses = public_address(parsed.hostname,port)
         def connect(_address, timeout, source_address=None):
@@ -78,14 +112,30 @@ def check_http(url, expected, warn_days, now):
         # Preserve the HTTP Host header and TLS SNI while connecting to a validated address.
         conn._create_connection=connect
         conn.connect()
+        result['peer']=conn.sock.getpeername()[0]
         if tls:
             cert=conn.sock.getpeercert()
             expires=ssl.cert_time_to_seconds(cert['notAfter'])
             result.update(tls='expiring' if expires-now<=warn_days*86400 else 'ok',expires=expires,
+                          tls_version=conn.sock.version(),cipher=(conn.sock.cipher() or ('',))[0],
                           issuer=', '.join(value for part in cert.get('issuer',()) for key,value in part if key in ('organizationName','commonName'))[:200])
         conn.request('GET',parsed.path,headers={'User-Agent':'ServersStatus-Monitor/1','Connection':'close'})
         response=conn.getresponse()
         result.update(http='ok' if response.status==expected else 'unexpected',code=response.status)
+        result['version']={10:'HTTP/1.0',11:'HTTP/1.1'}.get(response.version)
+        result['reason']=(response.reason or '')[:80]
+        result['headers']={name:value[:160] for name in RESPONSE_HEADERS
+                           if (value:=response.getheader(name)) is not None}
+        if response.status in REDIRECT_CODES:
+            redirect=response.getheader('Location','')[:1025]
+            location=redirect.split('#',1)[0].split('?',1)[0]
+            try:
+                redirect=urlsplit(location)
+                location=redirect._replace(netloc=redirect.netloc.rsplit('@',1)[-1]).geturl()
+            except ValueError:
+                location=''
+            if location:
+                result['redirect_location']=location[:1024]
         response.close()
     except ssl.SSLCertVerificationError as error:
         result.update(tls='invalid',error=str(error.verify_message)[:160])
@@ -95,7 +145,7 @@ def check_http(url, expected, warn_days, now):
         if conn:
             conn.close()
         result['ms']=round((time.monotonic()-started)*1000)
-    return result
+    return result, redirect
 
 
 @functools.lru_cache(maxsize=1)

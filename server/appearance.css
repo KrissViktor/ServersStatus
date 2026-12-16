@@ -428,3 +428,5 @@ html{overflow-anchor:none}.cpu-breakdown>summary{color:#d7c5a7}.resource-inspect
 .personalization-grid .server { margin: 0; }
 .personalization-grid h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; }
 .personalization-grid .portal-sound-control { margin-top: 12px; }
+.monitor-response code { overflow-wrap: anywhere; }
+.monitor-response p, .monitor-response li { margin-block: 4px; }
