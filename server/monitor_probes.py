@@ -130,8 +130,8 @@ def probe_http(url, expected, warn_days, now):
             redirect=response.getheader('Location','')[:1025]
             location=redirect.split('#',1)[0].split('?',1)[0]
             try:
-                redirect=urlsplit(location)
-                location=redirect._replace(netloc=redirect.netloc.rsplit('@',1)[-1]).geturl()
+                parsed_location=urlsplit(location)
+                location=parsed_location._replace(netloc=parsed_location.netloc.rsplit('@',1)[-1]).geturl()
             except ValueError:
                 location=''
             if location:

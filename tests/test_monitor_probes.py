@@ -35,6 +35,24 @@ class MonitorProbesTest(unittest.TestCase):
             self.assertEqual(connection.request.call_args.args,('GET','/health'))
             connection.close.assert_called_once()
 
+    def test_redirect_response_reaches_final_destination(self):
+        with patch('server.monitor_probes.public_address'), patch('server.monitor_probes.http.client.HTTPConnection') as factory:
+            response=factory.return_value.getresponse.return_value
+            response.version=11
+            response.reason='Moved Permanently'
+            response.getheader.side_effect=lambda name, default=None: '/final' if name=='Location' else default
+
+            def receive():
+                response.status=301 if factory.call_count==1 else 200
+                return response
+
+            factory.return_value.getresponse.side_effect=receive
+            result=check_http('http://example.org/',200,14,1700000000)
+            self.assertEqual(result['code'],301)
+            self.assertEqual(result['redirect_location'],'/final')
+            self.assertEqual(result['redirect_chain'][0]['code'],200)
+            self.assertEqual(result['redirect_chain'][0]['url'],'http://example.org/final')
+
     def test_registry_exact_wildcard_and_stale(self):
         now=1800000000
         with tempfile.TemporaryDirectory() as directory:
