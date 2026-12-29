@@ -86,6 +86,11 @@ CPU, RAM и диски на общей шкале. Откройте снимок
 Онлайн|Online
 Нет связи|Offline
 Звуки|Sounds
+Скрин|Screenshot
+Снимки экрана|Screenshots
+Нет доступного сеанса для создания снимка. Повторите позже.|No session is available for capture. Try again later.
+Ожидаем снимки с сервера…|Waiting for server screenshots…
+Сеанс сервера не смог сделать снимок.|The server session could not capture a screenshot.
 Персонализация|Personalization
 Тема оформления и звуковые уведомления.|Appearance theme and sound notifications.
 Звуковые уведомления|Sound notifications

@@ -128,6 +128,8 @@ def _initialize_database(connection):
     connection.executescript(VERSION_SCHEMA)
     from .console_access import SCHEMA as ACCESS_SCHEMA
     connection.executescript(ACCESS_SCHEMA)
+    from .screenshots import SCHEMA as SCREENSHOT_SCHEMA
+    connection.executescript(SCREENSHOT_SCHEMA)
     from .access import initialize
     initialize(connection)
     from .portal_sessions import initialize as initialize_sessions
@@ -862,7 +864,11 @@ async def request_protection(request: Request, call_next):
     length = request.headers.get('content-length')
     if length:
         try:
-            limit = 2*1024**2 if request.url.path.startswith('/api/processes/') else 65536
+            if request.url.path.startswith('/api/screenshots/'):
+                from .screenshots import MAX_UPLOAD
+                limit=MAX_UPLOAD
+            else:
+                limit = 2*1024**2 if request.url.path.startswith('/api/processes/') else 65536
             if int(length) > limit or int(length) < 0:
                 return JSONResponse({'detail': 'Слишком большой запрос'}, status_code=413)
         except ValueError:
@@ -1059,6 +1065,8 @@ register_console(app,db,authenticated,csrf_token,digest)
 
 from .console_access import register as register_console_access
 register_console_access(app,db,authenticated,csrf_token)
+from .screenshots import register as register_screenshots
+register_screenshots(app,db,report_token,csrf_token)
 
 from .drilldown import register as register_drilldown
 register_drilldown(app,db,authenticated)

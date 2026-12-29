@@ -9,6 +9,9 @@ def cleanup(connection,now):
     row=connection.execute("SELECT next_run FROM report_maintenance WHERE name='retention'").fetchone()
     if row and row['next_run']>now:
         return 0
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE name='screenshot_jobs'").fetchone():
+        from .screenshots import cleanup as cleanup_screenshots
+        cleanup_screenshots(connection,now)
     if connection.execute("SELECT 1 FROM sqlite_master WHERE name='ai_turns'").fetchone():
         if connection.execute("SELECT 1 FROM sqlite_master WHERE name='ai_tool_runs'").fetchone():
             connection.execute('DELETE FROM ai_tool_runs WHERE turn IN (SELECT id FROM ai_turns WHERE created<?)',(now-days*86400,))

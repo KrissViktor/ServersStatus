@@ -13,6 +13,7 @@ from .bot_portal import COMMANDS as PORTAL_COMMANDS, admins as portal_admins, re
 from .notifications import telegram_request
 from .notification_types import DeliveryError
 from .telegram_config import blocked, read, user_ids, valid_user_id
+from .screenshots import available as screenshot_hosts, deliver as deliver_screenshots, enqueue as request_screenshot, telegram_owner
 
 PORTAL_KEYBOARD = {
     **KEYBOARD,
@@ -81,6 +82,18 @@ def portal_reply(c, action, argument, sender, now):
         return ['Портал. Выберите действие.'],2
     if action == 'link':
         return render(c,'panel',now),2
+    if action=='screenshot':
+        if not telegram_owner(sender):
+            return ['Доступ закрыт. / Access denied.'],2
+        if not argument:
+            hosts=screenshot_hosts(c,now)
+            if not hosts:
+                return ['Нет доступных серверов. / No servers available.'],2
+            return ['Выберите сервер. / Select a server.'],4
+        identifier=request_screenshot(c,argument,sender,now)
+        if identifier:
+            return ['Снимки запрошены. / Screenshots requested.'],2
+        return ['Сервер недоступен для снимка. / Server unavailable for capture.'],2
     if action == 'portal_password' and not argument:
         state(c,prompt,now+300)
         return ['Отправьте логин пользователя. Я пришлю одноразовую ссылку для смены пароля.'],2
@@ -149,6 +162,10 @@ def queue_update(db,update,chat_id,allowed_users,limiter,now):
                 buttons = {'портал':'menu','ссылка':'link','сессии':'portal_sessions',
                            'поменять пароль':'portal_password','назад':'home'}
                 action = 'help' if command=='help' else buttons.get(label)
+                if label in ('скриншот','screenshot'):
+                    action='screenshot'
+                elif label.startswith('📷 '):
+                    action,argument='screenshot',text.strip()[2:]
                 if not action and not command and not portal_command:
                     prompt = c.execute('SELECT value FROM bot_state WHERE name=?',('portal_password_prompt:'+sender_id,)).fetchone()
                     if prompt and float(prompt[0])>now:
@@ -176,8 +193,14 @@ def flush(db,sender,now,heartbeat=lambda:None):
         pending=c.execute('SELECT * FROM bot_replies WHERE completed=0 AND retry_at<=? ORDER BY update_id LIMIT 1',(now,)).fetchone()
     if not pending:return False
     parts=json.loads(pending['parts'])
-    if pending['portal']==2:
+    if pending['portal']==4 and telegram_owner(pending['chat_id']):
+        with db() as c:
+            hosts=screenshot_hosts(c,now)[:90]
+        keyboard={**KEYBOARD,'keyboard':[[f'📷 {row["id"]}'] for row in hosts]+[['Назад']]}
+    elif pending['portal'] in (2,4):
         keyboard = PORTAL_SUBMENU
+        if telegram_owner(pending['chat_id']):
+            keyboard={**PORTAL_SUBMENU,'keyboard':[*PORTAL_SUBMENU['keyboard'][:-1],['Скриншот'],['Назад']]}
     elif pending['portal']==PORTAL_ONLY_REPLY:
         keyboard = PORTAL_ONLY_KEYBOARD
     else:
@@ -310,6 +333,7 @@ def main():
                         register_admin(chat)
                     pause(stop,1.1,heartbeat)
                 flushed=flush(db,sender,time.time(),heartbeat)
+                deliver_screenshots(db,token)
                 if stop.is_set():break
                 with db() as c:cursor=offset(c)
                 updates=telegram_request(token,'getUpdates',{'offset':cursor,'limit':10,'timeout':0 if flushed else 10,'allowed_updates':['message']})
